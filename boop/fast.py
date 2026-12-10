@@ -28,7 +28,9 @@ DC = np.array([-1, 0, 1, -1, 1, -1, 0, 1], dtype=np.int64)
 # Player ids for the arena
 RANDOM, GREEDY, LOOKAHEAD = 0, 1, 2
 PLAYER_NAMES = ("random", "greedy", "lookahead")
-MCTS_BASE = 1000          # player id MCTS_BASE + N = MCTS with N simulations per move
+MCTS_BASE = 1000          # player id MCTS_BASE + N = MCTS with N simulations per move, random rollouts
+ROLLOUT_STRIDE = 1_000_000  # + ROLLOUT_STRIDE * policy: 0 = random rollouts, 1 = greedy rollouts
+RANDOM_ROLLOUT, GREEDY_ROLLOUT = 0, 1
 C_UCT = 1.4               # exploration constant (about sqrt 2)
 
 
@@ -171,28 +173,71 @@ def _opponent_can_win(s, cap, buf) -> bool:
     return False
 
 
-def mcts_player(sims: int) -> int:
-    """Player id for MCTS with `sims` simulations per move."""
-    return MCTS_BASE + sims
+def mcts_player(sims: int, rollout: int = RANDOM_ROLLOUT) -> int:
+    """Player id for MCTS with `sims` simulations per move and the given rollout policy."""
+    return MCTS_BASE + ROLLOUT_STRIDE * rollout + sims
 
 
 def player_name(pid: int) -> str:
-    return f"mcts{pid - MCTS_BASE}" if pid >= MCTS_BASE else PLAYER_NAMES[pid]
+    if pid < MCTS_BASE:
+        return PLAYER_NAMES[pid]
+    rollout, sims = divmod(pid - MCTS_BASE, ROLLOUT_STRIDE)
+    return ("g" if rollout == GREEDY_ROLLOUT else "") + f"mcts{sims}"
+
+
+def player_id(name: str) -> int:
+    """Inverse of player_name: random, greedy, lookahead, mctsN, gmctsN."""
+    if name.startswith("gmcts"):
+        return mcts_player(int(name[5:]), GREEDY_ROLLOUT)
+    if name.startswith("mcts"):
+        return mcts_player(int(name[4:]))
+    return PLAYER_NAMES.index(name)
 
 
 @njit(cache=True)
-def _rollout(s, cap) -> int:
-    """Play uniformly random moves from s (a copy) to the end; return the result."""
+def _heuristic_move(s, cap, lookahead, buf, reply_buf) -> int:
+    """The greedy (lookahead=False) or lookahead (True) move for the player to move."""
+    n = legal_moves(s, buf)
+    p = s[TO_MOVE]
+    best = -1e18
+    best_tok = buf[0]
+    for i in range(n):
+        s2 = s.copy()
+        play(s2, buf[i], cap)
+        if s2[RESULT] == p:
+            return buf[i]
+        score = 0.0
+        if s2[RESULT] == 1 - p:
+            score -= 1e6
+        else:
+            score += s2[GRAD_MOVER] - s2[GRAD_OPP]
+            if lookahead and _opponent_can_win(s2, cap, reply_buf):
+                score -= 1e3
+        score += np.random.random() * 0.1  # random tie-break
+        if score > best:
+            best = score
+            best_tok = buf[i]
+    return best_tok
+
+
+@njit(cache=True)
+def _rollout(s, cap, policy) -> int:
+    """Play s (a copy) to the end with random or greedy moves for both sides; return the result."""
     buf = np.empty(2 * N_CELLS, dtype=np.int64)
+    buf2 = np.empty(2 * N_CELLS, dtype=np.int64)
     while s[RESULT] == ONGOING:
-        n = legal_moves(s, buf)
-        play(s, buf[np.random.randint(n)], cap)
+        if policy == GREEDY_ROLLOUT:
+            tok = _heuristic_move(s, cap, False, buf, buf2)
+        else:
+            n = legal_moves(s, buf)
+            tok = buf[np.random.randint(n)]
+        play(s, tok, cap)
     return s[RESULT]
 
 
 @njit(cache=True)
-def mcts_search(root, sims, c_uct, cap):
-    """Monte Carlo tree search with UCT selection and random rollouts.
+def mcts_search(root, sims, c_uct, cap, policy=0):
+    """Monte Carlo tree search with UCT selection and rollouts (random or greedy, see _rollout).
 
     The tree stores moves and statistics only; a node's position is rebuilt by replaying the
     moves from the root. Each node's `wins` are from the point of view of the player who made
@@ -245,7 +290,7 @@ def mcts_search(root, sims, c_uct, cap):
             depth += 1
             path[depth] = node
         # 3. simulation: random rollout to the end of the game
-        result = s[RESULT] if s[RESULT] != ONGOING else _rollout(s, cap)
+        result = s[RESULT] if s[RESULT] != ONGOING else _rollout(s, cap, policy)
         # 4. backpropagation: update every node on the path
         for d in range(depth + 1):
             nd = path[d]
@@ -267,7 +312,8 @@ def choose(s, player, cap) -> int:
     greedy:    win now if possible; never hand the opponent three cats; otherwise prefer moves
                that graduate one of your lines and not theirs (ties broken at random)
     lookahead: greedy, and also avoid any move after which the opponent can win immediately
-    mctsN:     MCTS with N simulations; plays the most-visited move
+    mctsN:     MCTS with N simulations and random rollouts; plays the most-visited move
+    gmctsN:    the same with greedy rollouts
     """
     if player >= MCTS_BASE:
         # Take an immediate win if there is one. Plain MCTS can't tell "wins now" from "wins
@@ -279,33 +325,16 @@ def choose(s, player, cap) -> int:
             play(s2, buf[i], cap)
             if s2[RESULT] == s[TO_MOVE]:
                 return buf[i]
-        moves, visits, _ = mcts_search(s, player - MCTS_BASE, C_UCT, cap)
+        policy = (player - MCTS_BASE) // ROLLOUT_STRIDE
+        sims = (player - MCTS_BASE) % ROLLOUT_STRIDE
+        moves, visits, _ = mcts_search(s, sims, C_UCT, cap, policy)
         return moves[np.argmax(visits)]
     buf = np.empty(2 * N_CELLS, dtype=np.int64)
     n = legal_moves(s, buf)
     if player == RANDOM:
         return buf[np.random.randint(n)]
-    p = s[TO_MOVE]
     reply_buf = np.empty(2 * N_CELLS, dtype=np.int64)
-    best = -1e18
-    best_tok = buf[0]
-    for i in range(n):
-        s2 = s.copy()
-        play(s2, buf[i], cap)
-        if s2[RESULT] == p:
-            return buf[i]
-        score = 0.0
-        if s2[RESULT] == 1 - p:
-            score -= 1e6
-        else:
-            score += s2[GRAD_MOVER] - s2[GRAD_OPP]
-            if player == LOOKAHEAD and _opponent_can_win(s2, cap, reply_buf):
-                score -= 1e3
-        score += np.random.random() * 0.1  # random tie-break
-        if score > best:
-            best = score
-            best_tok = buf[i]
-    return best_tok
+    return _heuristic_move(s, cap, player == LOOKAHEAD, buf, reply_buf)
 
 
 @njit(cache=True)

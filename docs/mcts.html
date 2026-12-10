@@ -206,6 +206,28 @@
 </ul>
 </div>
 
+<h2>Experiment: smarter rollouts (greedy instead of random)</h2>
+<p>Random rollouts are a poor judge of positions with threats in them: a random opponent rarely takes a win it's offered, so a move that offers one doesn't look bad. The obvious fix is to make the imagined games more realistic by having both sides play the <em>greedy</em> player's moves in the rollouts (take a win if there is one, never hand over three cats, otherwise prefer graduating). These players are named <code>gmctsN</code>.</p>
+<p>The catch is cost. A greedy move tries every legal move to see what it does, so a greedy rollout is about <strong>20× slower</strong> than a random one (0.7–0.9 ms per simulation against 35–46 µs). The fair comparison is therefore at <strong>equal thinking time</strong>: gmcts20 takes about as long per move as mcts400, gmcts80 as mcts1600, and gmcts320 as mcts6400.</p>
+
+<table>
+  <tr><th>Time per move</th><th>Random rollouts v lookahead</th><th>Greedy rollouts v lookahead</th><th>Greedy rollouts v mcts400</th></tr>
+  <tr><td>≈ mcts400</td><td>mcts400: 67%</td><td>gmcts20: 0%</td><td>0%</td></tr>
+  <tr><td>≈ mcts1600</td><td>mcts1600: 98%</td><td>gmcts80: 14%</td><td>17%</td></tr>
+  <tr><td>≈ mcts6400</td><td>mcts6400: 100%</td><td>gmcts320: 66%</td><td>73%</td></tr>
+</table>
+<p style="font-size:14px;color:var(--muted)">200 games per pairing. We stopped the tournament after 12 of 21 pairings, once the answer was clear; the pairings between the larger random- and greedy-rollout players weren't run.</p>
+
+<p><strong>At equal time, random rollouts win easily.</strong> Greedy rollouts do help per simulation, and gmcts improves steadily with more simulations, but at every time budget the random-rollout search is far stronger. Three reasons:</p>
+<ul>
+  <li><strong>The search can't even try every move.</strong> A typical Boop position has about 33 legal moves (2 piece types × empty cells, when both are in hand; at the start it's 36). With 20 simulations, gmcts20 samples a random third of the moves once each and picks among those. It loses to the greedy player itself (40% in a separate 40-game check; gmcts80 wins 78% and gmcts200 93%).</li>
+  <li><strong>Depth beats smarter playouts.</strong> Thousands of cheap simulations let the tree itself grow several moves deep, so the search sees threats and replies <em>in the tree</em>, where its choices are careful, rather than relying on the playouts to notice them.</li>
+  <li><strong>Greedy only knows one trick.</strong> In most positions there's no immediate win or three-cat blunder available, so a greedy move is a random move at 20× the price. And greedy never blocks a threat, so greedy playouts misjudge exactly the positions where blocking matters.</li>
+</ul>
+<div class="callout">
+<p style="margin:0">The general lesson: knowledge in the playouts has to be cheap to pay for itself. That's the trade AlphaZero resolves differently, by dropping playouts entirely and replacing them with a learned evaluation that costs one network call, however much it knows.</p>
+</div>
+
 </main>
 <script>
   const moves = [ {name:"A", w:40, n:55}, {name:"B", w:14, n:30}, {name:"C", w:4, n:15} ];

@@ -39,14 +39,11 @@ def main():
     ap.add_argument("--games", type=int, default=2000, help="games per pairing")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--players", nargs="+", default=["random", "greedy", "lookahead"],
-                    help="random, greedy, lookahead, or mctsN (N simulations per move)")
+                    help="random, greedy, lookahead, mctsN (N simulations, random rollouts) or gmctsN (greedy rollouts)")
     ap.add_argument("--no-speed", action="store_true", help="skip the random self-play speed check")
     a = ap.parse_args()
 
-    def pid(name):
-        return fast.mcts_player(int(name[4:])) if name.startswith("mcts") else fast.PLAYER_NAMES.index(name)
-
-    ids = [pid(n) for n in a.players]
+    ids = [fast.player_id(n) for n in a.players]
     names = list(a.players)
     fast.match(0, 0, 2, 0, MAX_MOVES)  # compile
 

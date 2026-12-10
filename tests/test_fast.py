@@ -58,3 +58,13 @@ def test_mcts_takes_immediate_win():
 def test_mcts_beats_random():
     winner, _, _ = fast.match(fast.mcts_player(100), fast.RANDOM, 20, 0, MAX_MOVES)
     assert (winner == 0).mean() >= 0.9
+
+
+def test_player_names_round_trip():
+    for name in ("random", "greedy", "lookahead", "mcts400", "gmcts80"):
+        assert fast.player_name(fast.player_id(name)) == name
+
+
+def test_greedy_rollout_mcts_beats_greedy():
+    winner, _, _ = fast.match(fast.player_id("gmcts200"), fast.GREEDY, 20, 0, MAX_MOVES)
+    assert (winner == 0).mean() >= 0.8
