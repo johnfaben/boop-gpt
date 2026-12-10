@@ -9,7 +9,8 @@ neighbours, so the board has to be tracked.
 
 - `RULES.md`: the exact rules used, including fixed tie-breaks
 - `boop/engine.py`: readable reference engine
-- `boop/fast.py`: Numba engine (checked move-for-move against the reference), heuristic players, matches and batch game generation
+- `boop/fast.py`: Numba engine (checked move-for-move against the reference), heuristic and MCTS players, matches and batch game generation
 - `scripts/boop_gen.py`: random games and statistics
+- `docs/mcts.html`: how the MCTS player works, with tournament results
 - `scripts/arena.py`: round-robin tournament between players, with Elo ratings
 - `tests/`: engine tests (`python -m pytest`)

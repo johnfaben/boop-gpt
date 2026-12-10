@@ -28,6 +28,8 @@ DC = np.array([-1, 0, 1, -1, 1, -1, 0, 1], dtype=np.int64)
 # Player ids for the arena
 RANDOM, GREEDY, LOOKAHEAD = 0, 1, 2
 PLAYER_NAMES = ("random", "greedy", "lookahead")
+MCTS_BASE = 1000          # player id MCTS_BASE + N = MCTS with N simulations per move
+C_UCT = 1.4               # exploration constant (about sqrt 2)
 
 
 @njit(cache=True)
@@ -169,6 +171,94 @@ def _opponent_can_win(s, cap, buf) -> bool:
     return False
 
 
+def mcts_player(sims: int) -> int:
+    """Player id for MCTS with `sims` simulations per move."""
+    return MCTS_BASE + sims
+
+
+def player_name(pid: int) -> str:
+    return f"mcts{pid - MCTS_BASE}" if pid >= MCTS_BASE else PLAYER_NAMES[pid]
+
+
+@njit(cache=True)
+def _rollout(s, cap) -> int:
+    """Play uniformly random moves from s (a copy) to the end; return the result."""
+    buf = np.empty(2 * N_CELLS, dtype=np.int64)
+    while s[RESULT] == ONGOING:
+        n = legal_moves(s, buf)
+        play(s, buf[np.random.randint(n)], cap)
+    return s[RESULT]
+
+
+@njit(cache=True)
+def mcts_search(root, sims, c_uct, cap):
+    """Monte Carlo tree search with UCT selection and random rollouts.
+
+    The tree stores moves and statistics only; a node's position is rebuilt by replaying the
+    moves from the root. Each node's `wins` are from the point of view of the player who made
+    the node's move. Returns (legal moves at the root, visit counts, wins) for the root's children.
+    """
+    max_nodes = 1 + sims * 2 * N_CELLS
+    move = np.zeros(max_nodes, dtype=np.int64)
+    mover = np.zeros(max_nodes, dtype=np.int64)       # player who made the move into this node
+    first = np.full(max_nodes, -1, dtype=np.int64)    # first child index (-1 = not expanded)
+    n_kids = np.zeros(max_nodes, dtype=np.int64)
+    visits = np.zeros(max_nodes, dtype=np.float64)
+    wins = np.zeros(max_nodes, dtype=np.float64)
+    n_nodes = 1
+    buf = np.empty(2 * N_CELLS, dtype=np.int64)
+    path = np.empty(cap + 2, dtype=np.int64)
+
+    for _ in range(sims):
+        s = root.copy()
+        node = 0
+        depth = 0
+        path[0] = 0
+        # 1. selection: walk down through expanded nodes by the UCT rule
+        while first[node] >= 0 and s[RESULT] == ONGOING:
+            best, best_child = -1.0, -1
+            log_n = np.log(visits[node])
+            for k in range(n_kids[node]):
+                ch = first[node] + k
+                if visits[ch] == 0:
+                    score = 1e9 + np.random.random()  # try unvisited children first, in random order
+                else:
+                    score = wins[ch] / visits[ch] + c_uct * np.sqrt(log_n / visits[ch])
+                if score > best:
+                    best, best_child = score, ch
+            node = best_child
+            play(s, move[node], cap)
+            depth += 1
+            path[depth] = node
+        # 2. expansion: add all children of a leaf that has been visited before
+        if s[RESULT] == ONGOING and (visits[node] > 0 or node == 0):
+            n = legal_moves(s, buf)
+            first[node] = n_nodes
+            n_kids[node] = n
+            p = s[TO_MOVE]
+            for k in range(n):
+                move[n_nodes + k] = buf[k]
+                mover[n_nodes + k] = p
+            n_nodes += n
+            node = first[node] + np.random.randint(n)
+            play(s, move[node], cap)
+            depth += 1
+            path[depth] = node
+        # 3. simulation: random rollout to the end of the game
+        result = s[RESULT] if s[RESULT] != ONGOING else _rollout(s, cap)
+        # 4. backpropagation: update every node on the path
+        for d in range(depth + 1):
+            nd = path[d]
+            visits[nd] += 1
+            if result == DRAW_RESULT:
+                wins[nd] += 0.5
+            elif d > 0 and result == mover[nd]:
+                wins[nd] += 1.0
+    k0 = first[0]
+    nk = n_kids[0]
+    return move[k0:k0 + nk].copy(), visits[k0:k0 + nk].copy(), wins[k0:k0 + nk].copy()
+
+
 @njit(cache=True)
 def choose(s, player, cap) -> int:
     """Pick a move token for the player to move.
@@ -177,7 +267,20 @@ def choose(s, player, cap) -> int:
     greedy:    win now if possible; never hand the opponent three cats; otherwise prefer moves
                that graduate one of your lines and not theirs (ties broken at random)
     lookahead: greedy, and also avoid any move after which the opponent can win immediately
+    mctsN:     MCTS with N simulations; plays the most-visited move
     """
+    if player >= MCTS_BASE:
+        # Take an immediate win if there is one. Plain MCTS can't tell "wins now" from "wins
+        # later against a random opponent" when rollouts from every move are nearly all wins.
+        buf = np.empty(2 * N_CELLS, dtype=np.int64)
+        n = legal_moves(s, buf)
+        for i in range(n):
+            s2 = s.copy()
+            play(s2, buf[i], cap)
+            if s2[RESULT] == s[TO_MOVE]:
+                return buf[i]
+        moves, visits, _ = mcts_search(s, player - MCTS_BASE, C_UCT, cap)
+        return moves[np.argmax(visits)]
     buf = np.empty(2 * N_CELLS, dtype=np.int64)
     n = legal_moves(s, buf)
     if player == RANDOM:

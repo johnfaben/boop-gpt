@@ -43,3 +43,18 @@ def test_generate_is_deterministic_and_legal():
             assert int(tok) in g.legal_moves()
             g.play(int(tok))
         assert g.result == res
+
+
+def test_mcts_takes_immediate_win():
+    # player 0 has cats at 30, 31 and a cat in the pool: placing at 32 wins
+    s = fast.new_state()
+    s[30] = s[31] = 2
+    s[36:40] = [5, 1, 8, 0]
+    s[13] = 3  # an opponent kitten somewhere harmless
+    s[38] = 7
+    assert fast.choose(s, fast.mcts_player(200), MAX_MOVES) == 2 + 36 + 32  # cat at 32
+
+
+def test_mcts_beats_random():
+    winner, _, _ = fast.match(fast.mcts_player(100), fast.RANDOM, 20, 0, MAX_MOVES)
+    assert (winner == 0).mean() >= 0.9

@@ -38,10 +38,16 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--games", type=int, default=2000, help="games per pairing")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--players", nargs="+", default=["random", "greedy", "lookahead"],
+                    help="random, greedy, lookahead, or mctsN (N simulations per move)")
+    ap.add_argument("--no-speed", action="store_true", help="skip the random self-play speed check")
     a = ap.parse_args()
 
-    ids = [fast.RANDOM, fast.GREEDY, fast.LOOKAHEAD]
-    names = [fast.PLAYER_NAMES[i] for i in ids]
+    def pid(name):
+        return fast.mcts_player(int(name[4:])) if name.startswith("mcts") else fast.PLAYER_NAMES.index(name)
+
+    ids = [pid(n) for n in a.players]
+    names = list(a.players)
     fast.match(0, 0, 2, 0, MAX_MOVES)  # compile
 
     results = {}
@@ -55,13 +61,15 @@ def main():
         results[(na, nb)] = (score, a.games)
         print(f"{na + ' v ' + nb:<24}{aw:>8}{bw:>8}{dr:>7}{score / a.games:>9.3f}{L.mean():>10.1f}{dt:>7.1f}s")
         kinds = np.bincount(k, minlength=len(fast.WIN_KINDS))
-        print(" " * 4 + "  ".join(f"{fast.WIN_KINDS[i]} {kinds[i]}" for i in range(1, len(kinds)) if kinds[i]))
+        print(" " * 4 + "  ".join(f"{fast.WIN_KINDS[i]} {kinds[i]}" for i in range(1, len(kinds)) if kinds[i]), flush=True)
 
     elo = fit_elo(names, results)
     print("\nElo (random = 0):")
     for n, e in sorted(zip(names, elo), key=lambda x: -x[1]):
         print(f"  {n:<10} {e:7.0f}")
 
+    if a.no_speed:
+        return
     # speed: random self-play
     t0 = time.time()
     _, L, _ = fast.match(fast.RANDOM, fast.RANDOM, 20_000, 1, MAX_MOVES)
