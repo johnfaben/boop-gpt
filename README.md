@@ -1,0 +1,13 @@
+# boop-gpt
+
+Does a transformer trained only on sequences of Boop moves build an internal model of the board?
+
+This is a follow-on to [connect4-gpt](https://github.com/johnfaben/connect4-gpt), in the spirit of
+Othello-GPT. Connect 4 turned out to be too easy to solve without a board: pieces never move, so
+the model can store each piece where it was played. In Boop, placing a piece pushes up to eight
+neighbours, so the board has to be tracked.
+
+- `RULES.md`: the exact rules used, including fixed tie-breaks
+- `boop/engine.py`: game engine
+- `scripts/boop_gen.py`: random games and statistics
+- `tests/`: engine tests (`python -m pytest`)
