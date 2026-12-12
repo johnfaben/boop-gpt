@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>boop-gpt: what the probes see</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="probe.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='5' cy='8' r='4' fill='%23df6b2b'/%3E%3Ccircle cx='11.5' cy='8' r='3' fill='%232f63c0'/%3E%3C/svg%3E">
+</head>
+<body>
+<header>
+  <h1>boop-gpt <span>what the probes see</span></h1>
+  <p class="sub" id="ckpt"></p>
+</header>
+
+<main class="probe-main">
+  <section class="boards">
+    <div class="board-col">
+      <h3>Actual game</h3>
+      <div class="pool-row" id="pool-real"></div>
+      <div class="board" id="real"></div>
+    </div>
+    <div class="board-col">
+      <h3>Probe readout, <span id="layer-name"></span></h3>
+      <div class="pool-row" id="pool-probe"></div>
+      <div class="board" id="probe"></div>
+    </div>
+
+    <div class="layers" id="layers" aria-label="Probe readout at every layer"></div>
+  </section>
+
+  <aside class="panel">
+    <div class="actions">
+      <button id="random" class="primary">New random game</button>
+    </div>
+    <label class="field">
+      <span>Or paste move tokens (dot-separated)</span>
+      <span class="paste"><input id="tokens" placeholder="56.21.40…"><button id="load">Load</button></span>
+    </label>
+
+    <div class="field">
+      <span>Position <b id="t-label"></b> <kbd>←</kbd> <kbd>→</kbd></span>
+      <span class="stepper">
+        <button id="prev" title="Previous move">‹</button>
+        <input type="range" id="t" min="0" max="0" value="0">
+        <button id="next" title="Next move">›</button>
+      </span>
+    </div>
+    <div class="field">
+      <span>Layer <b id="l-label"></b> <kbd>↑</kbd> <kbd>↓</kbd></span>
+      <input type="range" id="layer" min="0" max="8" value="6">
+    </div>
+
+    <div class="status" id="status"></div>
+
+    <div>
+      <h2>Cell <span id="cell-name">(hover a cell)</span></h2>
+      <div class="bars" id="bars"></div>
+    </div>
+
+    <div>
+      <h2>Model's next move</h2>
+      <ol class="top" id="top"></ol>
+      <p class="note" id="legal-mass"></p>
+    </div>
+
+    <details class="rules">
+      <summary>What am I looking at?</summary>
+      <ul>
+        <li>The right board is what linear probes read from the GPT's residual stream at the chosen layer, at
+          the moment it is about to predict the next move. Each piece is the probe's top guess for that cell;
+          faint pieces are low-confidence guesses.</li>
+        <li>The probes were trained to read "empty / my kitten / my cat / their kitten / their cat" from the
+          point of view of the player to move. They are shown here in real colours.</li>
+        <li>A red ring marks a cell the probe gets wrong. A dashed ring marks an occupied cell the probe
+          thinks is empty.</li>
+        <li>The small boards along the bottom are the same readout at every layer: layer 0 is the token
+          embeddings, layer 8 the last block.</li>
+      </ul>
+    </details>
+    <a class="note" href="/">Play the agents →</a>
+  </aside>
+</main>
+
+<script src="probe.js"></script>
+</body>
+</html>

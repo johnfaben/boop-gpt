@@ -19,4 +19,5 @@ neighbours, so the board has to be tracked.
 - `models/az_smoke_g20.pt`: the trained network (4 blocks x 32 channels)
 - `scripts/az_generate.py`: game datasets from the trained network (or a built-in player), stored as uint8 tokens
 - `scripts/compare_games.py`: compares datasets of games (how they end, pushes, graduations, blunders, diversity)
+- `web/`: a local web app for playing against any of the agents: `.venv/Scripts/python web/server.py`, then open http://127.0.0.1:8000
 - `tests/`: engine tests (`python -m pytest`)

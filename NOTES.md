@@ -33,7 +33,14 @@ Two strands:
   `models/az_smoke_g20.pt`: the trained network.
 - `scripts/az_generate.py`: game datasets from the network (or a built-in player).
   `scripts/compare_games.py`: compares datasets; results in `docs/game_comparison.md`.
-- `tests/`: 22 tests (`.venv/Scripts/python -m pytest`), 6 of them for `boop/az`.
+- `web/`: play against the agents in a browser. `.venv/Scripts/python web/server.py` (port 8000;
+  `--model path.pt` adds a network; `models/*.pt` are always listed). Standard-library server, no
+  game state on the server: the page sends the move list each time. Each move comes back with a
+  trace (placement, pushes, graduations, automatic graduation) that the page animates; the trace
+  is checked against the fast engine. The game is kept in the URL hash. Network search runs one
+  position at a time on a single worker thread with torch and Numba each set to 1 thread (about
+  3x faster than the defaults for batch size 1): 1600 simulations take 2-4 s a move.
+- `tests/`: 26 tests (`.venv/Scripts/python -m pytest`), 6 of them for `boop/az`, 4 for `web/`.
 
 ## Key numbers
 

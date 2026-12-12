@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>boop-gpt: play the agents</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='5' cy='8' r='4' fill='%23df6b2b'/%3E%3Ccircle cx='11.5' cy='8' r='3' fill='%232f63c0'/%3E%3C/svg%3E">
+</head>
+<body>
+<header>
+  <h1>boop-gpt <span>play the agents</span></h1>
+</header>
+
+<main>
+  <section class="play">
+    <div class="pool" id="pool-them"></div>
+    <div class="board-frame">
+      <div class="coords cols" aria-hidden="true"><span>a</span><span>b</span><span>c</span><span>d</span><span>e</span><span>f</span></div>
+      <div class="coords rows" aria-hidden="true"><span>6</span><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div>
+      <div class="board" id="board">
+        <div class="cells" id="cells"></div>
+        <div class="pieces" id="pieces"></div>
+      </div>
+    </div>
+    <div class="pool" id="pool-you"></div>
+  </section>
+
+  <aside class="panel">
+    <label class="field">
+      <span>Opponent</span>
+      <select id="agent"></select>
+    </label>
+    <p class="blurb" id="blurb"></p>
+
+    <div class="field">
+      <span>You play</span>
+      <div class="seg" id="side">
+        <button data-side="0">First</button>
+        <button data-side="1">Second</button>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button id="new" class="primary">New game</button>
+      <button id="undo" title="Take back your last move (U)">Undo</button>
+    </div>
+
+    <div class="status" id="status" role="status" aria-live="polite"></div>
+
+    <div class="moves-head">
+      <h2>Moves</h2>
+      <span><a id="probe-link" class="link" href="probe.html" title="See what the GPT's probes read in this game">Probe viewer</a>
+      <button id="copy" class="link" title="Copy the move tokens (RULES.md) to the clipboard">Copy tokens</button></span>
+    </div>
+    <ol class="moves" id="moves"></ol>
+
+    <details class="rules">
+      <summary>How to play</summary>
+      <ul>
+        <li>Place a kitten or a cat from your pool on any empty cell. Press <kbd>K</kbd> or <kbd>C</kbd> to choose.</li>
+        <li>Every piece next to it is pushed one cell directly away, except that a kitten can't push a cat
+          and a piece won't move into an occupied cell. Pieces pushed off the board go back to their owner's pool.
+          Hover over a cell to see what would move.</li>
+        <li>Three of your pieces in a row graduate: they leave the board and come back to your pool as cats.</li>
+        <li>You win with three cats in a row, or with all eight of your pieces on the board as cats.</li>
+        <li>With nothing left in your pool, your lowest-numbered kitten graduates automatically. Ties are
+          broken by the fixed rules in RULES.md.</li>
+      </ul>
+    </details>
+  </aside>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
