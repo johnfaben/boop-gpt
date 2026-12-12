@@ -12,7 +12,10 @@ Output (default: probes_rel.pt next to the checkpoint):
     {"ckpt": path, "layers": n_layers + 1,
      "cell_W": (L+1, 180, d), "cell_b": (L+1, 180),   # reshaped to (36, 5) per position
      "pool_W": (L+1, 36, d),  "pool_b": (L+1, 36),    # reshaped to (4, 9)
-     "acc": [{layer, cell_rel, cell_rel_occ, empty_vs_occ, pool}]}
+     "dir_mean": (L+1, 36, d),   # occupancy edit directions, as in gpt_intervene.py: mean(occupied)
+     "dir_probe": (L+1, 36, d),  # - mean(empty), and the binary occupancy probe's unit vector scaled
+                                 # by the class gap along it (beta = 1 moves the class-mean gap)
+     "acc": [{layer, cell_rel, cell_rel_occ, empty_vs_occ, pool, occ_bal}]}
 """
 import argparse
 import sys
@@ -24,6 +27,7 @@ import torch.nn.functional as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from boop import gpt  # noqa: E402
+from scripts.gpt_intervene import fit_binary  # noqa: E402
 from scripts.gpt_probe import activations, states, targets  # noqa: E402
 
 
@@ -77,7 +81,9 @@ def main():
 
     model = gpt.load(a.ckpt)
     A = activations(model, seqs, length)
-    out = {"ckpt": a.ckpt, "layers": A.shape[0], "cell_W": [], "cell_b": [], "pool_W": [], "pool_b": [], "acc": []}
+    out = {"ckpt": a.ckpt, "layers": A.shape[0], "cell_W": [], "cell_b": [], "pool_W": [], "pool_b": [],
+           "dir_mean": [], "dir_probe": [], "acc": []}
+    Otr, Ote = tg["cell_rel"][tr] != 0, occ
     for layer in range(A.shape[0]):
         X = A[layer]
         Wc, bc = fit(X[tr], tg["cell_rel"][tr], 5)
@@ -88,12 +94,24 @@ def main():
         r = dict(layer=layer, cell_rel=ok.float().mean().item(), cell_rel_occ=ok[occ].float().mean().item(),
                  empty_vs_occ=((pc != 0) == occ).float().mean().item(),
                  pool=(pp == tg["pool"][te]).float().mean(0).tolist())
+        # occupancy edit directions
+        Xf = X[tr]
+        mean_occ = torch.stack([Xf[Otr[:, c]].mean(0) for c in range(36)])
+        mean_emp = torch.stack([Xf[~Otr[:, c]].mean(0) for c in range(36)])
+        d_mean = mean_occ - mean_emp
+        Wo, bo = fit_binary(Xf, Otr)
+        po = (X[te] @ Wo.T + bo) > 0
+        r["occ_bal"] = (((po & Ote).sum(0).float() / Ote.sum(0) + (~po & ~Ote).sum(0).float() / (~Ote).sum(0)) / 2
+                        ).mean().item()
+        u_p = Wo / Wo.norm(dim=1, keepdim=True)
+        d_probe = u_p * (d_mean * u_p).sum(1, keepdim=True)
         out["acc"].append(r)
-        for key, v in (("cell_W", Wc), ("cell_b", bc), ("pool_W", Wp), ("pool_b", bp)):
+        for key, v in (("cell_W", Wc), ("cell_b", bc), ("pool_W", Wp), ("pool_b", bp),
+                       ("dir_mean", d_mean), ("dir_probe", d_probe)):
             out[key].append(v.detach().clone())
         print(f"L{layer}  cell_rel {r['cell_rel']:.3f} (occ {r['cell_rel_occ']:.3f})  "
-              f"empty/occ {r['empty_vs_occ']:.3f}  pools " + " ".join(f"{x:.2f}" for x in r["pool"]), flush=True)
-    for key in ("cell_W", "cell_b", "pool_W", "pool_b"):
+              f"empty/occ {r['empty_vs_occ']:.3f}  binary occ {r['occ_bal']:.3f}  pools " + " ".join(f"{x:.2f}" for x in r["pool"]), flush=True)
+    for key in ("cell_W", "cell_b", "pool_W", "pool_b", "dir_mean", "dir_probe"):
         out[key] = torch.stack(out[key])
     path = a.out or str(Path(a.ckpt).with_name("probes_rel.pt"))
     torch.save(out, path)

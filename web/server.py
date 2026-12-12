@@ -17,6 +17,9 @@ API (JSON):
     GET  /api/probe_info                 -> the GPT and probes loaded for the probe viewer (or null)
     POST /api/random_game                -> {moves}: a fresh game of random legal moves
     POST /api/probe {moves}              -> per position: the real board and what the probes read
+    POST /api/intervene {moves, t, cell, layers, dir, beta}
+                                         -> the probe readout and next-move distribution at position
+                                            t after editing cell's occupancy (erase / fill)
 
 The probe viewer (probe.html) needs a GPT checkpoint (--gpt) and its saved probes
 (scripts/gpt_probe_save.py writes probes_rel.pt next to the checkpoint).
@@ -218,13 +221,14 @@ class Prober:
         self.torch, self.gpt = torch, gpt
         self.model = gpt.load(str(ckpt)).eval()
         P = torch.load(probes, weights_only=False)
-        self.P = {k: P[k].float() for k in ("cell_W", "cell_b", "pool_W", "pool_b")}
+        self.P = {k: P[k].float() for k in ("cell_W", "cell_b", "pool_W", "pool_b", "dir_mean", "dir_probe")
+                  if k in P}
         self.layers = int(P["layers"])
         try:
             rel = ckpt.resolve().relative_to(ROOT).as_posix()
         except ValueError:
             rel = str(ckpt)
-        self.info = {"ckpt": rel, "layers": self.layers, "acc": P["acc"]}
+        self.info = {"ckpt": rel, "layers": self.layers, "acc": P["acc"], "edits": "dir_probe" in P}
         self.lock = __import__("threading").Lock()
 
     def read(self, moves: list[int]) -> dict:
@@ -269,6 +273,82 @@ class Prober:
                 "legal_mass": round(float(nt[lg].sum()) * 100, 1) if lg else None,
             })
         return {"moves": moves, "positions": positions}
+
+    def _readout(self, R: "torch.Tensor", m: int) -> tuple[list, list]:
+        """Probe readout of residual rows R (L+1, d) for one position, mover m: cells
+        [layer][cell][code] in % and pools [layer][player][kind] -> [count, %]."""
+        einsum = self.torch.einsum
+        cell = einsum("ld,lkd->lk", R, self.P["cell_W"]) + self.P["cell_b"]
+        cell = cell.view(self.layers, N_CELLS, 5).softmax(-1)[..., [0, 1, 2, 3, 4] if m == 0 else [0, 3, 4, 1, 2]]
+        pool = (einsum("ld,lkd->lk", R, self.P["pool_W"]) + self.P["pool_b"]).view(self.layers, 4, 9).softmax(-1)
+        if m == 1:
+            pool = pool[:, [2, 3, 0, 1]]
+        pv, pp = pool.max(-1)
+        return ((cell * 100).round().int().tolist(),
+                [[[[int(pp[l, 2 * p + k]), round(float(pv[l, 2 * p + k]) * 100)] for k in (0, 1)]
+                  for p in (0, 1)] for l in range(self.layers)])
+
+    def intervene(self, body: dict) -> dict:
+        """Edit the residual at position t along cell c's occupancy direction, after each listed
+        layer (erase if c is occupied, fill if empty), and read the probes and the next-move
+        distribution from the edited run. beta = 1 moves the class-mean gap (see gpt_intervene.py)."""
+        torch = self.torch
+        moves = [int(x) for x in body["moves"]]
+        t, c = int(body["t"]), int(body["cell"])
+        beta = float(body.get("beta", 1.0))
+        kind = body.get("dir", "probe")
+        layers = sorted({int(x) for x in body.get("layers", [5])})
+        if not (0 <= t <= len(moves)) or not (0 <= c < N_CELLS):
+            raise ValueError("bad position or cell")
+        if kind not in ("probe", "mean") or not layers or not all(0 <= la < self.layers for la in layers):
+            raise ValueError("bad direction or layers")
+        if f"dir_{kind}" not in self.P:
+            raise ValueError("these probes have no edit directions: rerun scripts/gpt_probe_save.py")
+        s = fast.new_state()
+        for tok in moves[:t]:
+            fast.play(s, tok, MAX_MOVES)
+        m = int(s[fast.TO_MOVE])
+        sign = -1.0 if s[c] else 1.0
+        D = self.P[f"dir_{kind}"]
+        x_in = torch.tensor([[self.gpt.BOS] + moves[:t]], dtype=torch.long)
+        with self.lock, torch.no_grad():
+            logits, resid = self.model(x_in, return_resid=True)
+            L0 = layers[0]
+            x = resid[L0].clone()
+            edited = [r[0, t] for r in resid[:L0]]
+            for la in range(L0, self.layers):
+                if la > L0:
+                    x = self.model.blocks[la - 1](x)
+                if la in layers:
+                    x[0, t] += sign * beta * D[la, c]
+                edited.append(x[0, t].clone())
+            new_logits = self.model.head(self.model.ln(x))[0, t]
+            cells, pools = self._readout(torch.stack(edited), m)
+            p0, p1 = logits[0, t].softmax(-1), new_logits.softmax(-1)
+        lg = legal(s)
+        n_cells = len({(tok - MOVE_OFFSET) % N_CELLS for tok in lg})
+        kinds = [k for k in (0, 1) if s[fast.POOL + 2 * m + k] > 0]
+        target = [MOVE_OFFSET + k * N_CELLS + c for k in kinds]
+
+        def stats(p):
+            typical = float(p[lg].sum()) / n_cells if n_cells else 0.0
+            pt = float(p[target].sum()) if target else 0.0
+            return pt, (round(100 * pt / typical, 1) if typical else None)
+
+        (pt0, r0), (pt1, r1) = stats(p0), stats(p1)
+        mask = torch.ones_like(p0, dtype=torch.bool)
+        mask[target] = False
+        q0, q1 = p0[mask] / p0[mask].sum(), p1[mask] / p1[mask].sum()
+        top = torch.topk(p1[MOVE_OFFSET:MOVE_OFFSET + 2 * N_CELLS], 5)
+        return {
+            "t": t, "cell": c, "op": "erase" if sign < 0 else "fill", "layers": layers, "dir": kind, "beta": beta,
+            "cells": cells, "pools": pools,
+            "top": [[int(i) + MOVE_OFFSET, round(float(p) * 100, 1)] for p, i in zip(top.values, top.indices)],
+            "legal_mass": round(float(p1[lg].sum()) * 100, 1) if lg else None,
+            "target_kinds": kinds,
+            "target_before": r0, "target_after": r1,
+            "others_moved": round(float((q0 - q1).abs().sum()) * 50, 1),
+        }
 
 
 def random_game() -> dict:
@@ -337,6 +417,11 @@ class App:
         s2, trace = trace_move(s, tok)
         return {"move": tok, "trace": trace, "view": view(s2), "think_ms": think_ms}
 
+    def intervene(self, body: dict) -> dict:
+        if self.prober is None:
+            raise ValueError("no GPT probes loaded (start the server with --gpt)")
+        return self.prober.intervene(body)
+
     def probe(self, body: dict) -> dict:
         if self.prober is None:
             raise ValueError("no GPT probes loaded (start the server with --gpt)")
@@ -384,6 +469,7 @@ def handler_for(app: App):
 
         def do_POST(self):
             routes = {"/api/state": app.state, "/api/move": app.move, "/api/probe": app.probe,
+                      "/api/intervene": app.intervene,
                       "/api/random_game": lambda body: random_game()}
             fn = routes.get(self.path)
             if fn is None:

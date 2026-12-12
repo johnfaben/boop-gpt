@@ -59,8 +59,36 @@
       <div class="bars" id="bars"></div>
     </div>
 
+    <div class="edit-box" id="edit-box">
+      <label class="toggle"><input type="checkbox" id="edit-on"> <b>Edit mode</b>: change what the model thinks is in a cell</label>
+      <div id="edit-controls" hidden>
+        <p class="note" id="edit-target"></p>
+        <div class="field">
+          <span>Direction</span>
+          <div class="seg" id="edit-dir">
+            <button data-dir="probe" title="The occupancy probe's direction">Probe</button>
+            <button data-dir="mean" title="Mean(occupied) minus mean(empty)">Mean difference</button>
+          </div>
+        </div>
+        <div class="field">
+          <span>Edit after layers</span>
+          <div class="seg layers-seg" id="edit-layers"></div>
+        </div>
+        <label class="field">
+          <span>Strength β (1 = the gap between occupied and empty)</span>
+          <input type="number" id="edit-beta" min="0" step="0.25">
+        </label>
+        <div class="presets">
+          <button data-preset="probe5">Layer 5, probe, β 4</button>
+          <button data-preset="mean47">Layers 4–7, mean, β 0.5</button>
+          <button id="edit-clear" class="link">Clear cell</button>
+        </div>
+        <div id="edit-result"></div>
+      </div>
+    </div>
+
     <div>
-      <h2>Model's next move</h2>
+      <h2 id="top-head">Model's next move</h2>
       <ol class="top" id="top"></ol>
       <p class="note" id="legal-mass"></p>
     </div>
@@ -75,6 +103,12 @@
           point of view of the player to move. They are shown here in real colours.</li>
         <li>A red ring marks a cell the probe gets wrong. A dashed ring marks an occupied cell the probe
           thinks is empty.</li>
+        <li>In edit mode, clicking a cell edits the residual stream at this position along that cell's
+          "occupied" direction: subtracting it (erase) if the cell is full, adding it (fill) if it is empty.
+          The right board and the small boards then show the edited run; an amber ring marks a cell whose
+          reading differs from the unedited run, and ✎ marks the edited layers. Layers before the first
+          edit are unchanged; at an edited layer the probe change is partly by construction; the later
+          layers show whether the edit sticks or gets repaired.</li>
         <li>The small boards along the bottom are the same readout at every layer: layer 0 is the token
           embeddings, layer 8 the last block.</li>
       </ul>
