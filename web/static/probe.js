@@ -18,6 +18,7 @@ const PLAYER = ["Orange", "Blue"];
 const CODE_NAME = ["empty", "orange kitten", "orange cat", "blue kitten", "blue cat"];
 const PRESETS = {
   probe5: { dir: "probe", layers: [5], beta: 4 },
+  own47: { dir: "own", layers: [4, 5, 6, 7], beta: 0.5 },
   mean47: { dir: "mean", layers: [4, 5, 6, 7], beta: 0.5 },
 };
 const $ = id => document.getElementById(id);

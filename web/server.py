@@ -17,7 +17,7 @@ API (JSON):
     GET  /api/probe_info                 -> the GPT and probes loaded for the probe viewer (or null)
     POST /api/random_game                -> {moves}: a fresh game of random legal moves
     POST /api/probe {moves}              -> per position: the real board and what the probes read
-    POST /api/intervene {moves, t, cell, layers, dir, beta}
+    POST /api/intervene {moves, t, cell, layers, dir, beta}   (dir: probe / own / mean)
                                          -> the probe readout and next-move distribution at position
                                             t after editing cell's occupancy (erase / fill)
 
@@ -223,6 +223,12 @@ class Prober:
         P = torch.load(probes, weights_only=False)
         self.P = {k: P[k].float() for k in ("cell_W", "cell_b", "pool_W", "pool_b", "dir_mean", "dir_probe")
                   if k in P}
+        if "dir_mean" in self.P:
+            # The part of each cell's mean difference not shared by all 36 cells. The shared part is
+            # mostly game stage, and causes most of the side effects (scripts/gpt_intervene_confound.py).
+            m = self.P["dir_mean"]
+            u = torch.nn.functional.normalize(m.mean(1, keepdim=True), dim=-1)
+            self.P["dir_own"] = m - (m * u).sum(-1, keepdim=True) * u
         self.layers = int(P["layers"])
         try:
             rel = ckpt.resolve().relative_to(ROOT).as_posix()
@@ -300,7 +306,7 @@ class Prober:
         layers = sorted({int(x) for x in body.get("layers", [5])})
         if not (0 <= t <= len(moves)) or not (0 <= c < N_CELLS):
             raise ValueError("bad position or cell")
-        if kind not in ("probe", "mean") or not layers or not all(0 <= la < self.layers for la in layers):
+        if kind not in ("probe", "mean", "own") or not layers or not all(0 <= la < self.layers for la in layers):
             raise ValueError("bad direction or layers")
         if f"dir_{kind}" not in self.P:
             raise ValueError("these probes have no edit directions: rerun scripts/gpt_probe_save.py")

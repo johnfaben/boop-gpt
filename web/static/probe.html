@@ -67,7 +67,8 @@
           <span>Direction</span>
           <div class="seg" id="edit-dir">
             <button data-dir="probe" title="The occupancy probe's direction">Probe</button>
-            <button data-dir="mean" title="Mean(occupied) minus mean(empty)">Mean difference</button>
+            <button data-dir="own" title="Mean(occupied) minus mean(empty), without the part all 36 cells share">Cell-specific</button>
+            <button data-dir="mean" title="Mean(occupied) minus mean(empty)">Raw mean</button>
           </div>
         </div>
         <div class="field">
@@ -80,7 +81,8 @@
         </label>
         <div class="presets">
           <button data-preset="probe5">Layer 5, probe, β 4</button>
-          <button data-preset="mean47">Layers 4–7, mean, β 0.5</button>
+          <button data-preset="own47">Layers 4–7, cell-specific, β 0.5</button>
+          <button data-preset="mean47">Layers 4–7, raw mean, β 0.5</button>
           <button id="edit-clear" class="link">Clear cell</button>
         </div>
         <div id="edit-result"></div>
@@ -109,6 +111,9 @@
           reading differs from the unedited run, and ✎ marks the edited layers. Layers before the first
           edit are unchanged; at an edited layer the probe change is partly by construction; the later
           layers show whether the edit sticks or gets repaired.</li>
+        <li>The raw mean direction is the average residual when the cell is full minus when it is empty.
+          Much of that is shared by all 36 cells and mostly means "later in the game", which causes side
+          effects. The cell-specific direction leaves the shared part out.</li>
         <li>The small boards along the bottom are the same readout at every layer: layer 0 is the token
           embeddings, layer 8 the last block.</li>
       </ul>
