@@ -34,4 +34,4 @@ for ax, (title, sub, M, lo) in zip(axes, panels):
     cos = lo == 0.0
     ax.set_xlabel("layer" if cos else "tested on layer", color="#52514e")
     ax.set_ylabel("layer" if cos else "probe fitted on layer", color="#52514e")
-fig.savefig("docs/probe_transfer.png", dpi=130)
+fig.savefig(sys.argv[2] if len(sys.argv) > 2 else "docs/probe_transfer.png", dpi=130)

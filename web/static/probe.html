@@ -49,7 +49,7 @@
     </div>
     <div class="field">
       <span>Layer <b id="l-label"></b> <kbd>↑</kbd> <kbd>↓</kbd></span>
-      <input type="range" id="layer" min="0" max="8" value="6">
+      <input type="range" id="layer" min="0" max="12" value="8">
     </div>
 
     <div class="status" id="status"></div>
@@ -80,9 +80,9 @@
           <input type="number" id="edit-beta" min="0" step="0.25">
         </label>
         <div class="presets">
-          <button data-preset="probe5">Layer 5, probe, β 4</button>
-          <button data-preset="own47">Layers 4–7, cell-specific, β 0.5</button>
-          <button data-preset="mean47">Layers 4–7, raw mean, β 0.5</button>
+          <button data-preset="own69">Layers 6–9, cell-specific, β 0.75</button>
+          <button data-preset="mean69">Layers 6–9, raw mean, β 0.5</button>
+          <button data-preset="probe8">Layer 8, probe, β 4</button>
           <button id="edit-clear" class="link">Clear cell</button>
         </div>
         <div id="edit-result"></div>
@@ -115,7 +115,7 @@
           Much of that is shared by all 36 cells and mostly means "later in the game", which causes side
           effects. The cell-specific direction leaves the shared part out.</li>
         <li>The small boards along the bottom are the same readout at every layer: layer 0 is the token
-          embeddings, layer 8 the last block.</li>
+          embeddings, the last one the output of the final block.</li>
       </ul>
     </details>
     <a class="note" href="/">Play the agents →</a>

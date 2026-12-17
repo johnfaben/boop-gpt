@@ -7,7 +7,7 @@ stage)? Same edits as gpt_intervene.py --layers 4,5,6,7, with these directions p
   regress    occupancy coefficient from a joint regression on all cells, move number and cats in hand
   random     random directions with the lengths of `mean`
 
-    .venv/Scripts/python scripts/gpt_intervene_confound.py runs/gpt_r8x512_c/final.pt
+    .venv/Scripts/python scripts/gpt_intervene_confound.py runs/gpt_r8x512_c/final.pt [layers, default 4,5,6,7]
 
 Reported per direction and beta: median target (% of a typical legal cell), others moved (total
 variation on the other tokens, renormalised), and two parts of it: `cells` (TV of which other cell,
@@ -26,7 +26,8 @@ from boop import gpt  # noqa: E402
 from scripts.gpt_intervene import resid_at  # noqa: E402
 from scripts.gpt_probe import states  # noqa: E402
 
-LAYERS, NF, N = [4, 5, 6, 7], 1600, 500
+LAYERS = [int(x) for x in sys.argv[2].split(",")] if len(sys.argv) > 2 else [4, 5, 6, 7]
+NF, N = 1600, 500
 BETAS = {"mean": [.25, .375, .5, .75], "own": [.25, .375, .5, .75, 1], "regress": [.5, .75, 1, 1.5, 2],
          "shared": [.5], "random": [.5]}
 torch.set_num_threads(6)

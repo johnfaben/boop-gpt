@@ -496,7 +496,7 @@ def main():
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--model", action="append", default=[],
                     help="a network checkpoint (.pt) to add as an opponent; models/*.pt are always included")
-    ap.add_argument("--gpt", default="runs/gpt_r8x512_c/final.pt",
+    ap.add_argument("--gpt", default="runs/gpt_r12x512_c/final.pt",
                     help="GPT checkpoint for the probe viewer (needs probes_rel.pt beside it)")
     ap.add_argument("--probes", default=None, help="saved probes (default: probes_rel.pt next to --gpt)")
     a = ap.parse_args()

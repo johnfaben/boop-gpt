@@ -17,15 +17,15 @@ const isCat = code => (code - 1) % 2 === 1;
 const PLAYER = ["Orange", "Blue"];
 const CODE_NAME = ["empty", "orange kitten", "orange cat", "blue kitten", "blue cat"];
 const PRESETS = {
-  probe5: { dir: "probe", layers: [5], beta: 4 },
-  own47: { dir: "own", layers: [4, 5, 6, 7], beta: 0.5 },
-  mean47: { dir: "mean", layers: [4, 5, 6, 7], beta: 0.5 },
+  probe8: { dir: "probe", layers: [8], beta: 4 },
+  own69: { dir: "own", layers: [6, 7, 8, 9], beta: 0.75 },
+  mean69: { dir: "mean", layers: [6, 7, 8, 9], beta: 0.5 },
 };
 const $ = id => document.getElementById(id);
 
 const S = {
-  data: null, info: null, t: 0, layer: 6, hover: null,
-  edit: { on: false, cell: null, dir: "probe", layers: new Set([5]), beta: 4 },
+  data: null, info: null, t: 0, layer: 8, hover: null,
+  edit: { on: false, cell: null, dir: "own", layers: new Set([6, 7, 8, 9]), beta: 0.75 },
   edited: null,  // the server's edited run for (t, cell, settings), or null
   editSeq: 0,
 };
@@ -196,7 +196,7 @@ function renderHover() {
   const bars = $("bars");
   bars.replaceChildren();
   const c = S.hover;
-  if (c == null) { $("cell-name").textContent = "(hover a cell)"; return; }
+  if (c == null || !S.data) { $("cell-name").textContent = "(hover a cell)"; return; }
   const v = pos().view, E = editing() ? S.edited : null;
   const clean = pos().cells[S.layer][c], pr = E ? E.cells[S.layer][c] : clean;
   $("cell-name").textContent = `${cellName(c)}: actually ${CODE_NAME[v.board[c]]}` + (E ? " (unedited → edited)" : "");
